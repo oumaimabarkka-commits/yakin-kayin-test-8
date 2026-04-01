@@ -42,6 +42,7 @@ L.rectangle(ileDeFranceBounds,{ color:"red", weight:4, fill:false }).addTo(map);
 
 var markers=[];
 var produitsSet = new Set(); 
+var activeColor = null;
 
 // Icônes
 function getIcon(color){
@@ -54,7 +55,7 @@ function getIcon(color){
 }
 
 // Fournisseurs et couleurs
-var fournisseurIcons={
+var fournisseurIcons={ /* ton mapping original */ 
   "Loxam":getIcon("blue"), "Point P":getIcon("red"), "Raboni":getIcon("green"), "Cemex":getIcon("orange"),
   "CAUPAMAT CADENZ":getIcon("violet"), "Tersen":getIcon("yellow"), "pum":getIcon("black"), "YPREMA":getIcon("grey"),
   "Fransbonhomme":getIcon("blue"), "BSM":getIcon("red"), "SODEXTRA":getIcon("green"), "COLBER":getIcon("orange"),
@@ -97,9 +98,10 @@ fetch("./data.csv").then(r => r.text()).then(text => {
 <b>Produit :</b> ${produit||""}`;
 
       var iconChoisie = fournisseurIcons[fournisseur] || defaultIcon;
-      var marker = L.marker([lat,lng], {icon: iconChoisie}).addTo(map).bindPopup(popup);
+      var marker = L.marker([lat,lng], {icon: iconChoisie}).bindPopup(popup);
       marker.data = row;
       markers.push(marker);
+      marker.addTo(map);
     });
 
     // Produit dropdown
@@ -120,25 +122,51 @@ Object.entries(colorMap).forEach(([color, emoji])=>{
   btn.dataset.color = color;
   btn.style.marginRight = "5px"; btn.style.cursor="pointer";
   btn.addEventListener("click", ()=>{
-    // Activer ce bouton et désactiver les autres
     document.querySelectorAll("#colorFilters button").forEach(b=>b.classList.remove("active"));
     btn.classList.add("active");
-
-    // Filtrer uniquement par couleur
-    markers.forEach(marker=>{
-      var f = marker.data["fournisseur"];
-      var markerColor = (fournisseurIcons[f] || defaultIcon).options.iconUrl.match(/marker-icon-(.*).png/)[1];
-      if(markerColor === color){
-        marker.addTo(map);
-      } else {
-        map.removeLayer(marker);
-      }
-    });
+    activeColor = color;
+    filterMarkers();
   });
+  colorFiltersDiv.appendChild(btn);
 });
 
+// Fonction de filtrage
+function filterMarkers() {
+  var ville = normalize(document.getElementById("filtreVille").value);
+  var cp = normalize(document.getElementById("filtreCP").value);
+  var produit = document.getElementById("filtreProduit").value;
+
+  markers.forEach(marker => {
+    var data = marker.data;
+    var matchVille = !ville || normalize(data["ville"]).includes(ville);
+    var matchCP = !cp || normalize(data["cp"]).includes(cp);
+    var matchProduit = !produit || data["produit"] === produit;
+
+    var markerColor = (fournisseurIcons[data["fournisseur"]] || defaultIcon).options.iconUrl.match(/marker-icon-(.*).png/)[1];
+    var matchColor = !activeColor || markerColor === activeColor;
+
+    if(matchVille && matchCP && matchProduit && matchColor){
+      marker.addTo(map);
+    } else {
+      map.removeLayer(marker);
+    }
+  });
+}
+
+// Lier filtres
+document.getElementById("filtreVille").addEventListener("input", filterMarkers);
+document.getElementById("filtreCP").addEventListener("input", filterMarkers);
+document.getElementById("filtreProduit").addEventListener("change", filterMarkers);
+
 // Reset
-function resetMap(){ location.reload(); }
+function resetMap(){
+  document.getElementById("filtreVille").value = "";
+  document.getElementById("filtreCP").value = "";
+  document.getElementById("filtreProduit").value = "";
+  document.querySelectorAll("#colorFilters button").forEach(b=>b.classList.remove("active"));
+  activeColor = null;
+  filterMarkers();
+}
 
 // Légende
 var legend = L.control({position:'bottomright'});
